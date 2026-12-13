@@ -31,8 +31,18 @@ class PhotoWidgetProvider : AppWidgetProvider() {
         fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
             val o = mgr.getAppWidgetOptions(id)
             val d = ctx.resources.displayMetrics.density
-            var w = (o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) * d).toInt()
-            var h = (o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) * d).toInt()
+            val portrait = ctx.resources.configuration.orientation !=
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val wDp = o.getInt(
+                if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
+                else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0
+            )
+            val hDp = o.getInt(
+                if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0
+            )
+            var w = (wDp * d).toInt()
+            var h = (hDp * d).toInt()
             if (w <= 0) w = 220
             if (h <= 0) h = 220
             val k = MAX_SIDE.toFloat() / max(w, h)
