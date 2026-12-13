@@ -1,23 +1,23 @@
 package com.galery.widget
 
-import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
-import android.widget.Button
-import android.widget.HorizontalScrollView
-import android.widget.ImageView
-import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
+import androidx.appcompat.content.res.AppCompatResources
 
-/** Экран настройки виджета: выбор фото из галереи и формы. */
-class ConfigActivity : Activity() {
+/** Экран настройки виджета: фото из галереи + форма. */
+class ConfigActivity : AppCompatActivity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private lateinit var shape: WidgetShape
-    private lateinit var preview: ImageView
-    private val shapeButtons = mutableMapOf<WidgetShape, Button>()
+    private lateinit var preview: MorphShapeView
+    private lateinit var progress: LinearProgressIndicator
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,45 +29,49 @@ class ConfigActivity : Activity() {
             finish()
             return
         }
+        setContentView(R.layout.activity_config)
         shape = Store.shape(this, widgetId)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(32), dp(16), dp(16))
-            setBackgroundColor(Color.WHITE)
+        preview = findViewById(R.id.preview)
+        progress = findViewById(R.id.progress)
+        preview.placeholderColor =
+            MaterialColors.getColor(this, R.attr.colorSecondaryContainer, 0xFFCCCCCC.toInt())
+        preview.placeholderIcon = AppCompatResources.getDrawable(this, R.drawable.ic_photo)?.mutate()?.also {
+            it.setTint(MaterialColors.getColor(this, R.attr.colorOnSecondaryContainer, 0xFF333333.toInt()))
         }
-        preview = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        root.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+        preview.setShape(shape, animate = false)
+        preview.setPhoto(Store.loadPhoto(this, widgetId), animate = false)
 
-        val pick = Button(this).apply {
-            text = "Выбрать фото из галереи"
-            setOnClickListener { pickPhoto() }
-        }
-        root.addView(pick, LinearLayout.LayoutParams(-1, -2))
+        findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
+            .setNavigationOnClickListener { finish() }
 
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // Чипы форм: выбор запускает морфинг контура
+        val group = findViewById<ChipGroup>(R.id.chips)
+        WidgetShape.values().forEachIndexed { i, s ->
+            val chip = layoutInflater.inflate(R.layout.item_chip, group, false) as Chip
+            chip.id = View.generateViewId()
+            chip.text = s.title
+            chip.tag = s
+            group.addView(chip)
+            if (s == shape) chip.isChecked = true
+            chip.staggerIn(250L + 40L * i, offsetDp = 12f)
         }
-        WidgetShape.values().forEach { s ->
-            val b = Button(this).apply {
-                text = s.title
-                isAllCaps = false
-                setOnClickListener { shape = s; refresh() }
-            }
-            shapeButtons[s] = b
-            row.addView(b)
+        group.setOnCheckedStateChangeListener { g, ids ->
+            val chip = ids.firstOrNull()?.let { g.findViewById<Chip>(it) } ?: return@setOnCheckedStateChangeListener
+            shape = chip.tag as WidgetShape
+            preview.setShape(shape)
+            preview.pop(0.96f)
         }
-        root.addView(HorizontalScrollView(this).apply { addView(row) })
 
-        val done = Button(this).apply {
-            text = "Готово"
-            setOnClickListener { save() }
+        findViewById<View>(R.id.pick).setOnClickListener {
+            it.springPop(0.92f)
+            pickPhoto()
         }
-        root.addView(done, LinearLayout.LayoutParams(-1, -2))
+        findViewById<View>(R.id.done).setOnClickListener { finishWithPulse(it) }
 
-        setContentView(root)
-        refresh()
+        // Появление: превью выезжает, кнопки поднимаются
+        findViewById<View>(R.id.previewCard).staggerIn(0)
+        findViewById<View>(R.id.actions).staggerIn(300)
     }
 
     private fun pickPhoto() {
@@ -84,29 +88,34 @@ class ConfigActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (requestCode == REQ_PICK && resultCode == RESULT_OK && uri != null) {
+            progress.visibility = View.VISIBLE
             Thread {
                 val ok = try { Store.importPhoto(this, uri, widgetId) } catch (e: Exception) { false }
+                val bmp = if (ok) Store.loadPhoto(this, widgetId) else null
                 runOnUiThread {
-                    if (!ok) android.widget.Toast.makeText(this, "Не удалось открыть фото", android.widget.Toast.LENGTH_SHORT).show()
-                    refresh()
+                    progress.visibility = View.INVISIBLE
+                    if (bmp != null) {
+                        preview.setPhoto(bmp)   // кросс-фейд
+                        preview.pop(0.9f)       // пружинный отскок
+                    } else {
+                        Snackbar.make(findViewById(R.id.previewCard), "Не удалось открыть фото", Snackbar.LENGTH_SHORT).show()
+                    }
                 }
             }.start()
         }
     }
 
-    private fun refresh() {
-        preview.setImageBitmap(Store.render(Store.loadPhoto(this, widgetId), shape, 600, 600))
-        shapeButtons.forEach { (s, b) -> b.alpha = if (s == shape) 1f else 0.5f }
+    /** «Готово»: превью пружинит, затем сохраняем и закрываем с анимацией. */
+    private fun finishWithPulse(button: View) {
+        button.isEnabled = false
+        preview.pop(1.08f)
+        preview.postDelayed({
+            Store.setShape(this, widgetId, shape)
+            PhotoWidgetProvider.update(this, AppWidgetManager.getInstance(this), widgetId)
+            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+            finish()
+        }, 320)
     }
-
-    private fun save() {
-        Store.setShape(this, widgetId, shape)
-        PhotoWidgetProvider.update(this, AppWidgetManager.getInstance(this), widgetId)
-        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
-        finish()
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         private const val REQ_PICK = 1
