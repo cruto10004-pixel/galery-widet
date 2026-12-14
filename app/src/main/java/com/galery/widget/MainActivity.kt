@@ -2,6 +2,7 @@ package com.galery.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -80,6 +81,39 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         handler.postDelayed(cycle, 1800)
+        refreshWidgets()
+    }
+
+    /** Список виджетов пользователя: миниатюра в форме виджета, тап — просмотр, кнопка — правка. */
+    private fun refreshWidgets() {
+        val mgr = AppWidgetManager.getInstance(this)
+        val ids = mgr.getAppWidgetIds(ComponentName(this, PhotoWidgetProvider::class.java))
+        val list = findViewById<android.view.ViewGroup>(R.id.widgetsList)
+        val title = findViewById<View>(R.id.widgetsTitle)
+        list.removeAllViews()
+        title.visibility = if (ids.isEmpty()) View.GONE else View.VISIBLE
+        val bg = MaterialColors.getColor(this, R.attr.colorSecondaryContainer, Color.LTGRAY)
+        ids.forEachIndexed { i, id ->
+            val row = layoutInflater.inflate(R.layout.item_widget, list, false)
+            val thumb = row.findViewById<MorphShapeView>(R.id.thumb)
+            val shape = Store.shape(this, id)
+            thumb.placeholderColor = bg
+            thumb.setShape(shape, animate = false)
+            thumb.setPhoto(Store.loadPhoto(this, id), animate = false)
+            row.findViewById<TextView>(R.id.title).text = "Виджет ${i + 1}"
+            row.findViewById<TextView>(R.id.subtitle).text = shape.title
+            row.setOnClickListener {
+                startActivity(Intent(this, ViewerActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            }
+            row.findViewById<View>(R.id.editBtn).setOnClickListener {
+                it.springPop(0.85f)
+                startActivity(Intent(this, ConfigActivity::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            }
+            list.addView(row)
+            row.staggerIn(60L * i, offsetDp = 16f)
+        }
     }
 
     override fun onPause() {

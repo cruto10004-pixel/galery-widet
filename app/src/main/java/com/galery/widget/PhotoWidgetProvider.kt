@@ -55,8 +55,8 @@ class PhotoWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(ctx.packageName, R.layout.widget)
             views.setImageViewBitmap(R.id.img, bmp)
 
-            // Тап по виджету открывает настройки (смена фото и формы)
-            val intent = Intent(ctx, ConfigActivity::class.java)
+            // Тап по виджету открывает просмотр его фото; правка — только из приложения
+            val intent = Intent(ctx, ViewerActivity::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             val pi = PendingIntent.getActivity(
                 ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

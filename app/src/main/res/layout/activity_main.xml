@@ -61,6 +61,22 @@
                     android:textColor="?attr/colorOnSecondaryContainer" />
             </com.google.android.material.card.MaterialCardView>
 
+            <TextView
+                android:id="@+id/widgetsTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:text="Мои виджеты"
+                android:textAppearance="?attr/textAppearanceTitleLarge"
+                android:textColor="?attr/colorOnSurface"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/widgetsList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
             <include layout="@layout/item_step" android:id="@+id/step1" />
             <include layout="@layout/item_step" android:id="@+id/step2" />
             <include layout="@layout/item_step" android:id="@+id/step3" />
